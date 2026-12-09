@@ -10,6 +10,8 @@ module tb_sync_fifo;
 
     reg                  clk;
     reg                  rst_n;
+    reg                  mid_rst_n;
+    reg                  soft_resume;
     reg                  wr_en;
     reg  [DATA_W-1:0]    wr_data;
     reg                  rd_en;
@@ -39,6 +41,8 @@ module tb_sync_fifo;
     ) dut (
         .clk(clk),
         .rst_n(rst_n),
+        .mid_rst_n(mid_rst_n),
+        .soft_resume(soft_resume),
         .wr_en(wr_en),
         .wr_data(wr_data),
         .rd_en(rd_en),
@@ -139,6 +143,8 @@ module tb_sync_fifo;
         wr_data = 0;
         clear_scoreboard();
         rst_n = 0;
+        mid_rst_n = 1'b1;
+        soft_resume = 1'b0;
         repeat (4) @(posedge clk);
         rst_n = 1;
         @(posedge clk);

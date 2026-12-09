@@ -17,4 +17,9 @@ iverilog -g2012 -I rtl -o "$OUT/tb_level_marks.vvp" \
 vvp "$OUT/tb_level_marks.vvp" | tee "$OUT/marks.log"
 grep -q "MARKS_PASS" "$OUT/marks.log"
 
+# Mid-stream reset fixture, both authorities in the same run:
+# the same half-full fixture must yield mutually exclusive post-reset sets.
+sh "$ROOT/scripts/run_midrst.sh" midrst_hard_wipe
+sh "$ROOT/scripts/run_midrst.sh" midrst_soft_keep
+
 echo "SIM_SUITE_PASS" | tee -a "$OUT/sim.log"

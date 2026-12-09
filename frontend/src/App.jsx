@@ -19,6 +19,7 @@ const NAV = [
   ["/levels", "水位刻度"],
   ["/synth", "综合体检"],
   ["/suite", "合取总评"],
+  ["/midrst", "中途复位"],
   ["/contrast", "对照说明"],
 ];
 
@@ -91,7 +92,7 @@ function useUi(path, deps = [], method = "GET") {
   useEffect(() => {
     if (method === "GET") load();
   }, [load, method, ...deps]);
-  return { data, err, busy, load };
+  return { data, err, busy, load, setData };
 }
 
 function CatalogPage() {
@@ -168,6 +169,56 @@ function SuitePage() {
   );
 }
 
+function MidRstPage() {
+  const { data, err, busy, load } = useUi("/api/midrst", [], "GET");
+  const run = useCallback(async () => {
+    const res = await fetch("/api/midrst", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: "{}",
+    });
+    setData(await res.json());
+  }, []);
+  const [pol, setPol] = useState(null);
+  const pick = useCallback(async (id) => {
+    const res = await fetch("/api/policy", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id }),
+    });
+    setPol(await res.json());
+    load();
+  }, [load]);
+  const options = data?.detail?.options || pol?.detail?.options || [
+    ["midrst_hard_wipe", "硬抽空"],
+    ["midrst_soft_keep", "软续跑"],
+  ];
+  const active = data?.detail?.authority;
+  return (
+    <Board
+      title="中途复位"
+      data={data}
+      err={err}
+      busy={busy}
+      onRefresh={run}
+      extra={
+        <>
+          {options.map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              disabled={busy || active === id}
+              onClick={() => pick(id)}
+            >
+              {active === id ? `当前：${label}` : `切到${label}`}
+            </button>
+          ))}
+        </>
+      }
+    />
+  );
+}
+
 function ContrastPage() {
   const { data, err, busy, load } = useUi("/api/contrast");
   return <Board title="对照说明" data={data} err={err} busy={busy} onRefresh={load} />;
@@ -211,6 +262,7 @@ export default function App() {
         <Route path="/levels" element={<LevelsPage />} />
         <Route path="/synth" element={<SynthPage />} />
         <Route path="/suite" element={<SuitePage />} />
+        <Route path="/midrst" element={<MidRstPage />} />
         <Route path="/contrast" element={<ContrastPage />} />
       </Routes>
     </Shell>

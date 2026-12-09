@@ -1,0 +1,7 @@
+{
+  "id": "midrst_soft_keep",
+  "soft_resume": 1,
+  "label": "软续跑",
+  "post_set": "PRE",
+  "summary": "复位沿之后对拍在队集合与水位仍等于复位前那串；随后弹出顺序接上复位前队形。"
+}

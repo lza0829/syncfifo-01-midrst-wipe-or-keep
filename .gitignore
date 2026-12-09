@@ -1,0 +1,12 @@
+# Build / run artifacts
+frontend/node_modules/
+frontend/dist/
+**/__pycache__/
+*.pyc
+
+# Simulation & synthesis run logs (mounted volume in the compose stack)
+data/runs/*
+!data/runs/.gitkeep
+
+# Node lockfile from local installs
+frontend/package-lock.json

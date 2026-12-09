@@ -6,7 +6,7 @@ import subprocess
 from pathlib import Path
 from typing import List
 
-from harness import level_table, synth_parse, wave_parse
+from harness import level_table, midrst_parse, midrst_view, policy, synth_parse, wave_parse
 
 ROOT = Path(__file__).resolve().parents[1]
 RUNS = ROOT / "data" / "runs"
@@ -31,19 +31,46 @@ def run_simulation() -> dict:
     lines = [ln for ln in log.splitlines() if ln.strip()][-14:]
     return {
         "title": "波形节选",
-        "summary": "六组激励与水位刻度激励均通过" if ok else "波形节选未通过",
+        "summary": "六组激励、水位刻度与中途复位夹具均通过" if ok else "波形节选未通过",
         "lines": lines or ["（无输出）"],
         "table": {
             "headers": ["项", "结果"],
             "rows": [
                 ["主激励", "通过" if ok else "失败"],
                 ["水位刻度激励", "通过" if ok else "失败"],
+                ["中途复位夹具", "通过" if midrst_parse.both_policies_pass() else "失败"],
                 ["标记", wave_parse.sim_banner()],
             ],
         },
         "ok": ok,
         "log": log,
     }
+
+
+def run_midrst(policy_id: str | None = None) -> dict:
+    """Run the half-full mid-reset fixture under the requested/selected authority."""
+    pid = policy.normalize(policy_id) if policy_id else policy.selected_id()
+    ok, log = _run_midrst(pid)
+    view = midrst_view.view()
+    view["ok"] = bool(view["ok"] and ok)
+    if not ok:
+        view["summary"] = "复位夹具运行失败"
+        view["lines"] = [ln for ln in log.splitlines() if ln.strip()][-8:] or view["lines"]
+    return view
+
+
+def _run_midrst(pid: str) -> tuple[bool, str]:
+    script = ROOT / "scripts" / "run_midrst.sh"
+    RUNS.mkdir(parents=True, exist_ok=True)
+    proc = subprocess.run(
+        ["sh", str(script), pid],
+        cwd=str(ROOT),
+        capture_output=True,
+        text=True,
+        timeout=180,
+    )
+    text = ((proc.stdout or "") + "\n" + (proc.stderr or "")).strip()
+    return proc.returncode == 0, text
 
 
 def run_synth() -> dict:
@@ -69,15 +96,25 @@ def run_synth() -> dict:
     }
 
 
-def scoreboard_view() -> dict:
+def scoreboard_view(mid_rst_ok: bool | None = None) -> dict:
     rows = wave_parse.scenario_rows()
     ok = all(r[2] == "过" for r in rows) if rows else False
     banner = wave_parse.sim_banner()
+    if mid_rst_ok is None:
+        mid_rst_ok = midrst_view.selected_ok()
+    if mid_rst_ok is False:
+        ok = False
+    cur = policy.current()
+    shape = "空" if cur["soft_resume"] == 0 else "仍等于复位前那串"
+    summary = "激励与期望队列对齐" if ok else "尚未通过对拍（请先跑波形节选）"
+    if mid_rst_ok is False:
+        summary = "中途复位后的在队集合与所选权威不一致"
     return {
         "title": "读写对拍",
-        "summary": "激励与期望队列对齐" if ok else "尚未通过对拍（请先跑波形节选）",
+        "summary": summary,
         "lines": [
             "对拍内容覆盖顺序灌排、交替读写、空读满写、中途复位、阈值灯位与同拍读写。",
+            f"中途复位后的在队集合：{shape}（权威：{cur['label']}）。",
             f"最近仿真标记：{banner}",
         ],
         "table": {"headers": ["序号", "用例", "状态"], "rows": rows},
@@ -85,8 +122,15 @@ def scoreboard_view() -> dict:
     }
 
 
-def flags_view() -> dict:
+def flags_view(mid_rst_ok: bool | None = None) -> dict:
     ok = level_table.marks_ok()
+    if mid_rst_ok is None:
+        mid_rst_ok = midrst_view.selected_ok()
+    if mid_rst_ok is False:
+        ok = False
+    cur = policy.current()
+    level_after = 0 if cur["soft_resume"] == 0 else midrst_view.HALF
+    lamp = "空灯亮起、水位归零" if cur["soft_resume"] == 0 else f"空灯熄灭、水位仍为 {level_after}"
     return {
         "title": "满空灯位",
         "summary": "满/空/将满/将空与水位自洽" if ok else "灯位尚未由仿真确认",
@@ -94,6 +138,7 @@ def flags_view() -> dict:
             "满灯：水位到顶时应亮，不能再写入。",
             "空灯：水位归零时应亮，不能再读出。",
             "将满/将空：按阈值点亮，主激励与刻度激励都会走一遍。",
+            f"中途复位后（{cur['label']}）：{lamp}。",
         ],
         "table": {
             "headers": ["灯位", "含义"],
@@ -151,7 +196,8 @@ def contrast_view() -> dict:
         "lines": [
             "只跑波形、不跑综合：锁存器问题不会暴露。",
             "只跑综合、不跑波形：读写对拍与满空灯位无法核。",
-            "多项总评要求：波形节选、综合体检、读写对拍、满空灯位同时通过。",
+            "多项总评要求：波形节选、综合体检、读写对拍、满空灯位、中途复位同时通过。",
+            "中途复位的冷启纪律固定为全清；半满中途复位后的在队集合按所选权威互斥为“空”或“仍等于复位前那串”。",
         ],
         "table": {
             "headers": ["只做一半", "后果"],
@@ -167,9 +213,10 @@ def contrast_view() -> dict:
 
 def run_suite() -> dict:
     sim = run_simulation()
+    mid = run_midrst()
     syn = run_synth()
-    board = scoreboard_view()
-    flags = flags_view()
+    board = scoreboard_view(mid_rst_ok=mid["ok"])
+    flags = flags_view(mid_rst_ok=mid["ok"])
     levels = level_view()
     parts: List[str] = [
         f"波形节选：{'过' if sim['ok'] else '否'}",
@@ -177,8 +224,16 @@ def run_suite() -> dict:
         f"读写对拍：{'过' if board['ok'] else '否'}",
         f"满空灯位：{'过' if flags['ok'] else '否'}",
         f"水位刻度：{'过' if levels['ok'] else '否'}",
+        f"中途复位：{'过' if mid['ok'] else '否'}",
     ]
-    ok = bool(sim["ok"] and syn["ok"] and board["ok"] and flags["ok"] and levels["ok"])
+    ok = bool(
+        sim["ok"]
+        and syn["ok"]
+        and mid["ok"]
+        and board["ok"]
+        and flags["ok"]
+        and levels["ok"]
+    )
     return {
         "title": "合取总评",
         "summary": "全部通过" if ok else "未全部通过",

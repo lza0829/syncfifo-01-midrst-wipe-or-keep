@@ -1,0 +1,7 @@
+{
+  "id": "midrst_hard_wipe",
+  "soft_resume": 0,
+  "label": "硬抽空",
+  "post_set": "EMPTY",
+  "summary": "复位沿之后水位、空灯与对拍在队集合全部视为空；复位前字节不再作为合法出队出现。"
+}
